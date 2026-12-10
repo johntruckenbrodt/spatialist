@@ -1840,6 +1840,7 @@ def test_combine_polygons_combines_into_single_multipolygon():
             assert combined.nfeatures == 1
             assert combined.geomType == ogr.wkbMultiPolygon
             assert geometry.GetGeometryCount() == 2
+            assert geometry.IsValid()
     finally:
         for vector in vectors:
             vector.close()
@@ -1864,6 +1865,51 @@ def test_combine_polygons_mixed_polygon_and_multipolygon_can_explode():
                 assert combined.nfeatures == 3
                 assert combined.geomType == ogr.wkbPolygon
                 assert combined.getArea() == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize(
+    'offset, expected_area, expected_count',
+    [
+        (120000, 24112080000, 2),  # disconnected
+        (109800, 24112080000, 1),  # shared edge
+        (100000, 23036040000, 1),  # MGRS overlap
+        (0, 12056040000, 1),  # identical
+    ],
+)
+def test_combine_polygons_multipolygon_validity(
+    offset,
+    expected_area,
+    expected_count,
+):
+    extent1 = {
+        'xmin': 400000,
+        'xmax': 509800,
+        'ymin': 5600000,
+        'ymax': 5709800,
+    }
+    
+    extent2 = {
+        **extent1,
+        'xmin': extent1['xmin'] + offset,
+        'xmax': extent1['xmax'] + offset,
+    }
+    
+    with bbox(extent1, 32632) as vector1:
+        with bbox(extent2, 32632) as vector2:
+            with combine_polygons(
+                    [vector1, vector2],
+                    multipolygon=True,
+            ) as combined:
+                feature = combined.getFeatureByIndex(0)
+                geometry = feature.GetGeometryRef()
+                
+                assert combined.nfeatures == 1
+                assert combined.geomType == ogr.wkbMultiPolygon
+                assert geometry.IsValid()
+                assert geometry.GetGeometryCount() == expected_count
+                assert geometry.GetArea() == pytest.approx(
+                    expected_area,
+                )
 
 
 def test_combine_polygons_multipolygon_option_takes_precedence_over_explode():

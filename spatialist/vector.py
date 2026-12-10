@@ -29,7 +29,7 @@ from .sqlite_util import sqlite_setup
 import pandas as pd
 import geopandas as gpd
 from shapely.wkb import loads as wkb_loads
-from shapely import MultiPolygon, Polygon
+from shapely import MultiPolygon, Polygon, union_all
 
 ogr.UseExceptions()
 osr.UseExceptions()
@@ -1886,7 +1886,11 @@ def combine_polygons(
         Default False: preserve the multipolygons and promote
         simple polygons to multipolygons if both types are present.
     multipolygon
-        Combine all features into a single multipolygon?
+        Combine all features into a single multipolygon by
+        computing their geometric union. Overlapping polygons
+        and shared boundaries are dissolved. If the union
+        results in a single polygon, it is promoted to a
+        multipolygon.
         Default False: write each feature separately.
 
     Returns
@@ -1947,7 +1951,10 @@ def combine_polygons(
         elif isinstance(geom, MultiPolygon):
             parts.extend(geom.geoms)
     
-    geom = MultiPolygon(parts)
+    geom = union_all(parts)
+
+    if isinstance(geom, Polygon):
+        geom = MultiPolygon([geom])
     
     return from_geopandas(
         gpd.GeoDataFrame(geometry=[geom], crs=combined.crs)
