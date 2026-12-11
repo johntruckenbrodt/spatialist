@@ -33,17 +33,22 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: conda-incubator/setup-miniconda@v4
+      - uses: mamba-org/setup-micromamba@v3
         with:
-          miniconda-version: latest
-          python-version: "3.11"
           environment-file: environment.yml
+          environment-name: sp_test
+          create-args: >-
+            python=3.11
+            flake8
+            pytest
+            coverage
+          cache-environment: true
+          init-shell: bash
 
       # Linting once is sufficient; both jobs run the full test suite below.
       - name: Lint with flake8
         if: runner.os == 'Linux'
         run: |
-          conda install -y flake8
           # stop the build if there are Python syntax errors or undefined names
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
           # exit-zero treats all other errors as warnings
@@ -54,7 +59,6 @@ jobs:
 
       - name: Test with pytest and coverage
         run: |
-          conda install -y pytest coverage
           coverage run -m pytest
           coverage xml -o coverage.xml
 
