@@ -57,20 +57,19 @@ def _assert_polygon_orientation(geometry):
     elif geom_type == ogr.wkbMultiPolygon:
         for i in range(geometry.GetGeometryCount()):
             _assert_polygon_orientation(
-                geometry.GetGeometryRef(i)
+                geometry.GetGeometryRef(i),
             )
-    
     else:
         raise AssertionError(
-            f'expected polygonal geometry, got {geometry.GetGeometryName()}'
+            f'expected polygonal geometry, got {geometry.GetGeometryName()}',
         )
 
 
 def _vector_from_wkts(
-        wkts,
-        srs=4326,
-        geom_type=None,
-        layer_name='layer',
+    wkts,
+    srs=4326,
+    geom_type=None,
+    layer_name='layer',
 ):
     """Create a small in-memory Vector for unit tests."""
     if isinstance(wkts, str):
@@ -88,9 +87,9 @@ def _vector_from_wkts(
 
 
 def _memory_raster(
-        array,
-        epsg=4326,
-        geotransform=None,
+    array,
+    epsg=4326,
+    geotransform=None,
 ):
     """Create a georeferenced in-memory Raster for vectorize tests."""
     driver = gdal.GetDriverByName('MEM')
@@ -397,7 +396,7 @@ def test_vector_addfeature_orients_polygon():
         'POLYGON ('
         '(0 0, 0 4, 4 4, 4 0, 0 0),'
         '(1 1, 3 1, 3 3, 1 3, 1 1)'
-        ')'
+        ')',
     )
     
     # Deliberately wrong:
@@ -857,7 +856,7 @@ def test_vector_reproject_noop_returns_clone_when_not_inplace():
 
 def test_vector_reproject_rejects_layer_feature_geometry_type_mismatch():
     polygon = ogr.CreateGeometryFromWkt(
-        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))'
+        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))',
     )
     multipolygon = ogr.Geometry(ogr.wkbMultiPolygon)
     multipolygon.AddGeometry(polygon)
@@ -901,7 +900,7 @@ def test_vector_reproject_promotes_split_polygon_to_multipolygon():
 
 def test_vector_reproject_orients_polygon():
     geometry = ogr.CreateGeometryFromWkt(
-        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))'
+        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))',
     )
     assert geometry.GetGeometryRef(0).IsClockwise()
     
@@ -929,7 +928,7 @@ def test_vector_reproject_orients_polygon():
 
 def test_vector_reproject_returned_vector_orients_polygon():
     geometry = ogr.CreateGeometryFromWkt(
-        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))'
+        'POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0))',
     )
     
     with Vector() as vector:
@@ -1105,7 +1104,7 @@ def test_from_geopandas_maps_integer_to_integer64():
     
     with from_geopandas(gdf) as vector:
         definition = vector.layerdef.GetFieldDefn(
-            vector.layerdef.GetFieldIndex('value')
+            vector.layerdef.GetFieldIndex('value'),
         )
         assert definition.GetType() == ogr.OFTInteger64
 
@@ -1116,7 +1115,7 @@ def test_from_geopandas_rejects_multiple_geometry_types():
             'geometry': [
                 Point(0, 0),
                 Polygon([(0, 0), (0, 1), (1, 1), (1, 0)]),
-            ]
+            ],
         },
         crs=4326,
     )
@@ -1134,13 +1133,15 @@ def test_from_geopandas_orients_polygon():
             (4, 0),
             (0, 0),
         ],
-        holes=[[
-            (1, 1),
-            (3, 1),
-            (3, 3),
-            (1, 3),
-            (1, 1),
-        ]],
+        holes=[
+            [
+                (1, 1),
+                (3, 1),
+                (3, 3),
+                (1, 3),
+                (1, 1),
+            ],
+        ],
     )
     
     gdf = gpd.GeoDataFrame(
@@ -1735,7 +1736,7 @@ def test_hull_multipolygon_orientation():
             geometry = feature.GetGeometryRef()
             
             assert ogr.GT_Flatten(
-                geometry.GetGeometryType()
+                geometry.GetGeometryType(),
             ) == ogr.wkbMultiPolygon
             
             _assert_polygon_orientation(geometry)
@@ -1840,6 +1841,7 @@ def test_combine_polygons_combines_into_single_multipolygon():
             assert combined.nfeatures == 1
             assert combined.geomType == ogr.wkbMultiPolygon
             assert geometry.GetGeometryCount() == 2
+            assert geometry.IsValid()
     finally:
         for vector in vectors:
             vector.close()
@@ -1864,6 +1866,51 @@ def test_combine_polygons_mixed_polygon_and_multipolygon_can_explode():
                 assert combined.nfeatures == 3
                 assert combined.geomType == ogr.wkbPolygon
                 assert combined.getArea() == pytest.approx(3.0)
+
+
+@pytest.mark.parametrize(
+    'offset, expected_area, expected_count',
+    [
+        (120000, 24112080000, 2),  # disconnected
+        (109800, 24112080000, 1),  # shared edge
+        (100000, 23036040000, 1),  # MGRS overlap
+        (0, 12056040000, 1),  # identical
+    ],
+)
+def test_combine_polygons_multipolygon_validity(
+    offset,
+    expected_area,
+    expected_count,
+):
+    extent1 = {
+        'xmin': 400000,
+        'xmax': 509800,
+        'ymin': 5600000,
+        'ymax': 5709800,
+    }
+    
+    extent2 = {
+        **extent1,
+        'xmin': extent1['xmin'] + offset,
+        'xmax': extent1['xmax'] + offset,
+    }
+    
+    with bbox(extent1, 32632) as vector1:
+        with bbox(extent2, 32632) as vector2:
+            with combine_polygons(
+                    [vector1, vector2],
+                    multipolygon=True,
+            ) as combined:
+                feature = combined.getFeatureByIndex(0)
+                geometry = feature.GetGeometryRef()
+                
+                assert combined.nfeatures == 1
+                assert combined.geomType == ogr.wkbMultiPolygon
+                assert geometry.IsValid()
+                assert geometry.GetGeometryCount() == expected_count
+                assert geometry.GetArea() == pytest.approx(
+                    expected_area,
+                )
 
 
 def test_combine_polygons_multipolygon_option_takes_precedence_over_explode():
