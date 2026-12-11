@@ -373,3 +373,9 @@ Changelog
 
 - :meth:`spatialist.vector.Vector.close`: also release ``self.layer`` and ``self.driver``
 - :meth:`spatialist.envi.HDRobject.__str__`: add ``complex_function`` to items
+
+0.20.3 | 2026-12-11
+-------------------
+
+- :func:`spatialist.vector.combine_polygons`: bugfix: properly union polgon parts when creating a `MultiPolygon` (and not just merge them, which creates invalid outputs if polygons overlap)
+- CI/CD build speedup
